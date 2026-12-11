@@ -42,4 +42,53 @@ describe('createReconciledStore', () => {
     expect(store.a).toBe(before);
     expect(store.b.n).toBe(2);
   });
+
+  describe('a model that holds one object in two places', () => {
+    type Row = { id: string; label: { text: string } };
+    type Model = { rows: Row[]; printed: { text: string }[] };
+    // a presentation that lays the same rows out twice, once for the screen and once for printing, often reuses
+    // each row's objects in both places
+    const model = (...texts: string[]): Model => {
+      const rows = texts.map((text) => ({ id: text, label: { text } }));
+      return { rows, printed: rows.map((row) => row.label) };
+    };
+
+    it('keeps every row its own text when rows move', () => {
+      const [store, update] = createReconciledStore<{ value?: Model }>({});
+
+      update({ value: model('rent', 'fee') });
+      update({ value: model('deposit', 'rent', 'fee') });
+
+      expect(store.value?.rows.map((row) => row.label.text)).toEqual(['deposit', 'rent', 'fee']);
+      expect(store.value?.printed.map((label) => label.text)).toEqual(['deposit', 'rent', 'fee']);
+    });
+
+    it('keeps every row its own text when ids repeat', () => {
+      const [store, update] = createReconciledStore<{ value?: Model }>({});
+      const repeated = (...texts: string[]): Model => {
+        const shaped = model(...texts);
+        return {
+          ...shaped,
+          rows: shaped.rows.map((row) => ({ ...row, id: row.id.startsWith('payout') ? 'payout' : row.id })),
+        };
+      };
+
+      update({ value: repeated('rent', 'payout to Healy') });
+      update({ value: repeated('rent', 'payout to Madison') });
+      update({ value: repeated('fee', 'rent', 'payout to Madison') });
+
+      expect(store.value?.rows.map((row) => row.label.text)).toEqual(['fee', 'rent', 'payout to Madison']);
+      expect(store.value?.printed.map((label) => label.text)).toEqual(['fee', 'rent', 'payout to Madison']);
+    });
+
+    it('leaves the model it was handed as it was', () => {
+      const [, update] = createReconciledStore<{ value?: Model }>({});
+      const first = model('rent', 'fee');
+
+      update({ value: first });
+      update({ value: model('deposit') });
+
+      expect(first.rows.map((row) => row.label.text)).toEqual(['rent', 'fee']);
+    });
+  });
 });
