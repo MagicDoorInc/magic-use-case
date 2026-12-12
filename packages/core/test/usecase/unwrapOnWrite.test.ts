@@ -274,17 +274,16 @@ describe('reading a Map or Set keyed by objects from state', () => {
     const value = { id: 'v' };
     // Set.prototype.union and isSubsetOf only exist from Node 22, and the packages support Node 20, so the
     // Set brings its own: what is under test is how the view wraps a method it does not know, not the method.
-    class SetWithMethods<T> extends Set<T> {
-      union(other: ReadonlySet<T>): Set<T> {
-        return new Set([...this, ...other]);
-      }
-      isSubsetOf(other: ReadonlySet<T>): boolean {
-        return [...this].every((item) => other.has(item));
-      }
-    }
+    const setWithMethods = <T,>(items: T[]): Set<T> => {
+      const set = new Set(items);
+      return Object.defineProperties(set, {
+        union: { configurable: true, value: (other: Iterable<T>) => new Set([...set, ...other]) },
+        isSubsetOf: { configurable: true, value: (other: ReadonlySet<T>) => [...set].every((item) => other.has(item)) },
+      });
+    };
     const readonly = deepReadonly({
-      left: new SetWithMethods([value]),
-      right: new SetWithMethods([value]),
+      left: setWithMethods([value]),
+      right: setWithMethods([value]),
       map: new Map([['k', value]]),
     });
 
